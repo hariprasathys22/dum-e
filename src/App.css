@@ -207,7 +207,6 @@ nav {
 }
 
 .sidebar-note {
-  margin-top: auto;
   padding: 0 12px;
   font-size: 12px;
   line-height: 17px;
@@ -855,6 +854,204 @@ textarea:focus-visible,
   flex: 1;
   justify-content: space-between;
   padding-left: 34px;
+}
+
+/* Review and provenance */
+
+.header-actions,
+.task-buttons {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.task-buttons {
+  gap: 0;
+}
+
+.review {
+  margin-top: 5px;
+  padding: 8px 12px;
+  border-radius: var(--radius-small);
+  background: var(--hover);
+  font-size: 13px;
+}
+
+.review q {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.review p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+.review strong {
+  font-weight: 600;
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 20px;
+  margin-bottom: 12px;
+  background: var(--blue-100);
+}
+
+.notice p {
+  margin-right: auto;
+}
+
+.notice + .transcript {
+  margin-top: -12px;
+  border-top: 0;
+}
+
+.provenance,
+.hint {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.provenance {
+  padding: 0 20px 20px;
+}
+
+.modal-scroll {
+  overflow-y: auto;
+}
+
+.modal-scroll .notes {
+  padding: 8px 24px 28px;
+}
+
+/* Recording */
+
+.activity {
+  display: grid;
+  gap: 12px;
+  margin: auto 0 16px;
+}
+
+.recording {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--blue-200);
+  border-radius: var(--radius);
+  background: var(--hover);
+}
+
+progress {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border: 0;
+}
+
+progress::-webkit-progress-bar {
+  border-radius: 3px;
+  background: var(--blue-100);
+}
+
+progress::-webkit-progress-value {
+  border-radius: 3px;
+  background: var(--blue-500);
+}
+
+.card-action {
+  display: grid;
+  gap: 10px;
+  padding: 16px 20px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.recording-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.recording-time span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.recording-time i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+.recording .button {
+  margin-top: 4px;
+}
+
+.recording-problem {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.level {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.level div {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--blue-100);
+  overflow: hidden;
+}
+
+.level i {
+  display: block;
+  height: 100%;
+  background: var(--blue-500);
+  transform-origin: left;
+  transition: transform 0.3s;
+}
+
+.recording-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  padding: 11px 14px 11px 20px;
+}
+
+.check {
+  display: flex;
+  gap: 10px;
+}
+
+.check input {
+  flex: none;
+  width: 18px;
+  min-height: 0;
+  height: 18px;
+  margin: 1px 0 0;
+}
+
+.check small {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-soft);
 }
 
 /* Dialogs */

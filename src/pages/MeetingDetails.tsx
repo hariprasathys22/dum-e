@@ -1,24 +1,36 @@
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
+import { FormDialog } from "../components/FormDialog";
+import { MeetingDialog } from "../components/MeetingDialog";
+import { Modal } from "../components/Modal";
 import { NotesDialog } from "../components/NotesDialog";
+import { NotesView } from "../components/NotesView";
+import { RecordDialog } from "../components/RecordDialog";
+import { RecordingsCard } from "../components/RecordingsCard";
 import { Segmented } from "../components/Segmented";
 import { TaskDialog } from "../components/TaskDialog";
 import { TaskItem } from "../components/TaskItem";
 import { TranscriptDialog } from "../components/TranscriptDialog";
 import { useAppData } from "../hooks/useAppData";
+import { useRecording } from "../hooks/useRecording";
+import { useSpeech } from "../hooks/useSpeech";
 import { api } from "../services/api";
-import { formatDate, formatTimeRange } from "../services/format";
+import { formatDate, formatTimeRange, plural, toIsoDate, toLocalTimes } from "../services/format";
 import type { Navigate } from "../services/route";
-import type { MeetingNotes } from "../services/types";
+import type { Meeting, MeetingNotes } from "../services/types";
 
-type Dialog = "notes" | "transcript" | "task" | null;
+type Dialog = "notes" | "suggestion" | "transcript" | "task" | "edit" | "delete" | "discard" | "record" | null;
 
 export function MeetingDetails({ id, navigate }: { id: number; navigate: Navigate }) {
   const { meetings, todos, reload, notify } = useAppData();
+  const { recording } = useRecording();
+  const speech = useSpeech();
+  const transcribing = Boolean(speech.status?.job && speech.status.job.meeting_id !== null);
   const [notes, setNotes] = useState<MeetingNotes | null>(null);
   const [notesState, setNotesState] = useState<"loading" | "ready" | "failed">("loading");
   const [view, setView] = useState<"notes" | "transcript">("notes");
+  const [showOriginal, setShowOriginal] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const meeting = meetings.find((m) => m.id === id);
 
@@ -34,6 +46,25 @@ export function MeetingDetails({ id, navigate }: { id: number; navigate: Navigat
   useEffect(() => {
     void loadNotes();
   }, [loadNotes]);
+
+  async function resolveSuggestion(accept: boolean) {
+    try {
+      await api.resolveSuggestedNotes(id, accept);
+      await loadNotes();
+      notify(accept ? "Notes replaced with the AI version" : "Kept your notes");
+    } catch (e) {
+      notify(`Could not update the notes. ${e}`, "error");
+    }
+    setDialog(null);
+  }
+
+  async function discardCorrection() {
+    await api.saveTranscriptCorrection(id, null);
+    await reload();
+    setShowOriginal(false);
+    setDialog(null);
+    notify("Correction discarded");
+  }
 
   const back = (
     <button type="button" className="link back" onClick={() => navigate({ page: "meetings" })}>
@@ -53,7 +84,7 @@ export function MeetingDetails({ id, navigate }: { id: number; navigate: Navigat
   const tasks = todos.filter((t) => t.meeting_id === id);
   const hasNotes = notes && (notes.summary || notes.key_points.length || notes.decisions.length);
   const details = [
-    formatDate(meeting.meeting_date),
+    formatDate(toLocalTimes(meeting).date),
     formatTimeRange(meeting),
     meeting.organizer && `Organized by ${meeting.organizer}`,
   ].filter(Boolean);
@@ -69,6 +100,25 @@ export function MeetingDetails({ id, navigate }: { id: number; navigate: Navigat
               <span key={detail}>{detail}</span>
             ))}
           </p>
+          <ProcessingLine meeting={meeting} />
+        </div>
+        <div className="header-actions">
+          <button type="button" className="button" onClick={() => setDialog("edit")}>
+            <Icon name="edit" size={16} /> Edit
+          </button>
+          <button type="button" className="button" onClick={() => setDialog("delete")}>
+            <Icon name="trash" size={16} /> Delete
+          </button>
+          {!meeting.transcript && (
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={recording !== null || transcribing}
+              onClick={() => setDialog("record")}
+            >
+              <Icon name="record" size={16} /> Record
+            </button>
+          )}
         </div>
       </header>
 
@@ -91,7 +141,7 @@ export function MeetingDetails({ id, navigate }: { id: number; navigate: Navigat
             )}
             {view === "transcript" && meeting.transcript && (
               <button type="button" className="button button-small" onClick={() => setDialog("transcript")}>
-                <Icon name="edit" size={15} /> Edit transcript
+                <Icon name="edit" size={15} /> Correct transcript
               </button>
             )}
           </header>
@@ -105,30 +155,49 @@ export function MeetingDetails({ id, navigate }: { id: number; navigate: Navigat
             </EmptyState>
           )}
           {view === "notes" && notesState === "ready" && !hasNotes && (
-            <EmptyState title="No notes yet" text="Record the summary, key points and decisions from this meeting.">
+            <EmptyState title="No notes yet" text="Write down the summary, key points and decisions from this meeting.">
               <button type="button" className="button" onClick={() => setDialog("notes")}>
                 Write notes
               </button>
             </EmptyState>
           )}
           {view === "notes" && notesState === "ready" && hasNotes && (
-            <div className="notes">
-              <h3>Summary</h3>
-              <p className={notes.summary ? "summary" : "none"}>{notes.summary ?? "No summary recorded."}</p>
-              <h3>Key points</h3>
-              <NoteList items={notes.key_points} none="No key points recorded." />
-              <h3>Decisions</h3>
-              <NoteList items={notes.decisions} none="No decisions recorded." decisions />
-            </div>
+            <>
+              {notes.suggested && (
+                <div className="notice">
+                  <p>AI wrote newer notes. Yours were kept.</p>
+                  <button type="button" className="button button-small" onClick={() => setDialog("suggestion")}>
+                    Review AI notes
+                  </button>
+                </div>
+              )}
+              <NotesView notes={notes} />
+              {notes.source === "ai" && (
+                <p className="provenance">{notes.edited ? "Written by AI, edited by you" : "Written by AI"}</p>
+              )}
+            </>
           )}
 
           {view === "transcript" &&
             (meeting.transcript ? (
-              <div className="transcript" tabIndex={0} role="region" aria-label="Transcript">
-                {meeting.transcript}
-              </div>
+              <>
+                {meeting.transcript_corrected && (
+                  <div className="notice">
+                    <p>{showOriginal ? "Showing the original transcript." : "Showing your corrected copy."}</p>
+                    <button type="button" className="link" onClick={() => setShowOriginal(!showOriginal)}>
+                      {showOriginal ? "Show corrected" : "Show original"}
+                    </button>
+                    <button type="button" className="link" onClick={() => setDialog("discard")}>
+                      Discard correction
+                    </button>
+                  </div>
+                )}
+                <div className="transcript" tabIndex={0} role="region" aria-label="Transcript">
+                  {showOriginal ? meeting.transcript : (meeting.transcript_corrected ?? meeting.transcript)}
+                </div>
+              </>
             ) : (
-              <EmptyState title="No transcript yet" text="Paste the transcript from Teams to keep it with this meeting.">
+              <EmptyState title="No transcript yet" text="Record the meeting and create a transcript from it, or paste one from Teams.">
                 <button type="button" className="button" onClick={() => setDialog("transcript")}>
                   Add transcript
                 </button>
@@ -136,25 +205,79 @@ export function MeetingDetails({ id, navigate }: { id: number; navigate: Navigat
             ))}
         </section>
 
-        <section className="card compact-tasks">
-          <header className="card-header">
-            <h2>Action items</h2>
-            <button type="button" className="button button-small" onClick={() => setDialog("task")}>
-              <Icon name="plus" size={15} /> Add task
-            </button>
-          </header>
-          {tasks.length === 0 ? (
-            <p className="quiet">No tasks from this meeting.</p>
-          ) : (
-            <ul className="rows">
-              {tasks.map((todo) => (
-                <TaskItem key={todo.id} todo={todo} />
-              ))}
-            </ul>
-          )}
-        </section>
+        <div className="stack">
+          <section className="card compact-tasks">
+            <header className="card-header">
+              <h2>Action items</h2>
+              <button type="button" className="button button-small" onClick={() => setDialog("task")}>
+                <Icon name="plus" size={15} /> Add task
+              </button>
+            </header>
+            {tasks.length === 0 ? (
+              <p className="quiet">No tasks from this meeting.</p>
+            ) : (
+              <ul className="rows">
+                {tasks.map((todo) => (
+                  <TaskItem key={todo.id} todo={todo} />
+                ))}
+              </ul>
+            )}
+          </section>
+          <RecordingsCard meetingId={id} />
+        </div>
       </div>
 
+      {dialog === "record" && (
+        <RecordDialog meeting={meeting} onClose={() => setDialog(null)} onStarted={() => setDialog(null)} />
+      )}
+      {dialog === "edit" && (
+        <MeetingDialog meeting={meeting} onClose={() => setDialog(null)} onSaved={() => setDialog(null)} />
+      )}
+      {dialog === "delete" && (
+        <FormDialog
+          title="Delete this meeting?"
+          submitLabel="Delete meeting"
+          danger
+          onClose={() => setDialog(null)}
+          onSubmit={async () => {
+            await api.deleteMeeting(id);
+            navigate({ page: "meetings" });
+            await reload();
+            notify("Meeting deleted");
+          }}
+        >
+          <p className="confirm-text">
+            “{meeting.title}” will be removed permanently, with its transcript, notes, recordings and{" "}
+            {plural(tasks.length, "task")}.
+          </p>
+        </FormDialog>
+      )}
+      {dialog === "discard" && (
+        <FormDialog
+          title="Discard your correction?"
+          submitLabel="Discard correction"
+          danger
+          onClose={() => setDialog(null)}
+          onSubmit={discardCorrection}
+        >
+          <p className="confirm-text">Your corrected copy will be removed. The original stays.</p>
+        </FormDialog>
+      )}
+      {dialog === "suggestion" && notes?.suggested && (
+        <Modal title="Newer AI notes" onClose={() => setDialog(null)} wide>
+          <div className="modal-scroll">
+            <NotesView notes={notes.suggested} />
+          </div>
+          <footer className="modal-footer">
+            <button type="button" className="button" onClick={() => resolveSuggestion(false)}>
+              Keep my notes
+            </button>
+            <button type="button" className="button button-primary" onClick={() => resolveSuggestion(true)}>
+              Replace my notes
+            </button>
+          </footer>
+        </Modal>
+      )}
       {dialog === "task" && <TaskDialog meetingId={id} onClose={() => setDialog(null)} />}
       {dialog === "notes" && (
         <NotesDialog
@@ -170,12 +293,12 @@ export function MeetingDetails({ id, navigate }: { id: number; navigate: Navigat
       )}
       {dialog === "transcript" && (
         <TranscriptDialog
-          meetingId={id}
-          transcript={meeting.transcript}
+          meeting={meeting}
           onClose={() => setDialog(null)}
           onSaved={async () => {
             await reload();
             setDialog(null);
+            setShowOriginal(false);
             notify("Transcript saved");
           }}
         />
@@ -184,16 +307,21 @@ export function MeetingDetails({ id, navigate }: { id: number; navigate: Navigat
   );
 }
 
-function NoteList({ items, none, decisions }: { items: string[]; none: string; decisions?: boolean }) {
-  if (items.length === 0) return <p className="none">{none}</p>;
-  return (
-    <ul className={decisions ? "note-list decisions" : "note-list"}>
-      {items.map((item, index) => (
-        <li key={index}>
-          {decisions && <Icon name="check" size={16} />}
-          {item}
-        </li>
-      ))}
-    </ul>
-  );
+function ProcessingLine({ meeting }: { meeting: Meeting }) {
+  switch (meeting.processing_status) {
+    case "not_processed":
+      return null;
+    case "processing":
+      return <p>Analysing the transcript…</p>;
+    case "failed":
+      return <p className="overdue">Analysis failed. {meeting.processing_error}</p>;
+    case "completed":
+      return (
+        <p>
+          Analysed
+          {meeting.processed_at && ` on ${formatDate(toIsoDate(new Date(meeting.processed_at)))}`}
+          {meeting.processed_model && ` with ${meeting.processed_model}`}
+        </p>
+      );
+  }
 }

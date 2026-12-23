@@ -4,7 +4,7 @@ import { Icon } from "../components/Icon";
 import { SearchField } from "../components/SearchField";
 import { Segmented } from "../components/Segmented";
 import { useAppData } from "../hooks/useAppData";
-import { formatDate, formatTimeRange, plural } from "../services/format";
+import { formatDate, formatTimeRange, plural, toLocalTimes } from "../services/format";
 import type { Navigate } from "../services/route";
 
 type Filter = "all" | "with" | "without";
@@ -75,7 +75,7 @@ export function Meetings({ navigate, onNewMeeting }: { navigate: Navigate; onNew
                       </span>
                     </span>
                     <span className="meeting-when">
-                      {formatDate(meeting.meeting_date)}
+                      {formatDate(toLocalTimes(meeting).date)}
                       {time && <small>{time}</small>}
                     </span>
                     <span className="meeting-state">{meeting.transcript ? "Transcript saved" : "No transcript"}</span>

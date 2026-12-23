@@ -19,6 +19,7 @@ interface AppData {
   error: string | null;
   reload: () => Promise<void>;
   setTodoStatus: (id: number, status: TodoStatus) => Promise<void>;
+  confirmTodo: (id: number) => Promise<void>;
   removeTodo: (id: number) => Promise<void>;
   notify: (message: string, kind?: "success" | "error") => void;
 }
@@ -60,9 +61,21 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     async (id: number, status: TodoStatus) => {
       try {
         await api.updateTodoStatus(id, status);
-        setTodos((list) => list.map((t) => (t.id === id ? { ...t, status } : t)));
+        setTodos((list) => list.map((t) => (t.id === id ? { ...t, status, needs_review: false } : t)));
       } catch (e) {
         notify(`Could not update the task. ${e}`, "error");
+      }
+    },
+    [notify],
+  );
+
+  const confirmTodo = useCallback(
+    async (id: number) => {
+      try {
+        await api.confirmTodo(id);
+        setTodos((list) => list.map((t) => (t.id === id ? { ...t, needs_review: false } : t)));
+      } catch (e) {
+        notify(`Could not confirm the task. ${e}`, "error");
       }
     },
     [notify],
@@ -79,8 +92,18 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ meetings, todos, loading, error, reload, setTodoStatus, removeTodo, notify }),
-    [meetings, todos, loading, error, reload, setTodoStatus, removeTodo, notify],
+    () => ({
+      meetings,
+      todos,
+      loading,
+      error,
+      reload,
+      setTodoStatus,
+      confirmTodo,
+      removeTodo,
+      notify,
+    }),
+    [meetings, todos, loading, error, reload, setTodoStatus, confirmTodo, removeTodo, notify],
   );
 
   return (

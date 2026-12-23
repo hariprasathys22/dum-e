@@ -1,49 +1,62 @@
 import { useState } from "react";
 import { useAppData } from "../hooks/useAppData";
 import { api } from "../services/api";
-import { blankToNull, formatDate } from "../services/format";
+import { blankToNull, formatDate, toLocalTimes } from "../services/format";
+import type { Todo } from "../services/types";
 import { FormDialog } from "./FormDialog";
 
 interface Props {
+  /** The task to edit; omit to create one. */
+  todo?: Todo;
   /** When set, the task belongs to this meeting and the picker is hidden. */
   meetingId?: number;
   onClose: () => void;
 }
 
-export function TaskDialog({ meetingId, onClose }: Props) {
+export function TaskDialog({ todo, meetingId, onClose }: Props) {
   const { meetings, reload, notify } = useAppData();
   const [meeting, setMeeting] = useState(meetingId ?? meetings[0]?.id);
-  const [task, setTask] = useState("");
-  const [owner, setOwner] = useState("");
-  const [deadline, setDeadline] = useState("");
+  const [task, setTask] = useState(todo?.task ?? "");
+  const [owner, setOwner] = useState(todo?.assigned_to ?? "");
+  const [deadline, setDeadline] = useState(todo?.deadline ?? "");
 
   async function submit() {
     if (!task.trim()) throw new Error("Describe the task.");
-    if (meeting === undefined) throw new Error("Choose a meeting.");
-    await api.createTodo({
-      meeting_id: meeting,
+    const input = {
       task: task.trim(),
       assigned_to: blankToNull(owner),
       deadline: blankToNull(deadline),
-    });
+      deadline_text: todo?.deadline_text ?? null,
+    };
+    if (todo) {
+      await api.updateTodo({ id: todo.id, ...input });
+    } else {
+      if (meeting === undefined) throw new Error("Choose a meeting.");
+      await api.createTodo({ meeting_id: meeting, ...input });
+    }
     await reload();
-    notify("Task added");
+    notify(todo ? "Task updated" : "Task added");
     onClose();
   }
 
   return (
-    <FormDialog title="New task" submitLabel="Add task" onSubmit={submit} onClose={onClose}>
+    <FormDialog
+      title={todo ? "Edit task" : "New task"}
+      submitLabel={todo ? "Save changes" : "Add task"}
+      onSubmit={submit}
+      onClose={onClose}
+    >
       <label className="field">
         <span>Task</span>
         <textarea rows={3} value={task} onChange={(e) => setTask(e.target.value)} required autoFocus />
       </label>
-      {meetingId === undefined && (
+      {!todo && meetingId === undefined && (
         <label className="field">
           <span>Meeting</span>
           <select value={meeting} onChange={(e) => setMeeting(Number(e.target.value))}>
             {meetings.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.title} ({formatDate(m.meeting_date)})
+                {m.title} ({formatDate(toLocalTimes(m).date)})
               </option>
             ))}
           </select>
@@ -63,6 +76,7 @@ export function TaskDialog({ meetingId, onClose }: Props) {
           <input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
         </label>
       </div>
+      {todo?.deadline_text && <p className="hint">Deadline as mentioned: “{todo.deadline_text}”</p>}
     </FormDialog>
   );
 }

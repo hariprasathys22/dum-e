@@ -3,14 +3,25 @@ import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { STATUS_LABELS } from "../components/TaskItem";
 import { useAppData } from "../hooks/useAppData";
+import { useRecording } from "../hooks/useRecording";
+import { useSpeech } from "../hooks/useSpeech";
 import { api } from "../services/api";
-import { daysFromToday, describeDeadline, formatDate, parseDate } from "../services/format";
+import { daysFromToday, describeDeadline, formatDate, parseDate, toLocalTimes } from "../services/format";
 import type { Navigate } from "../services/route";
 import type { TodoStatus } from "../services/types";
 
 const STATUSES: TodoStatus[] = ["completed", "in_progress", "pending"];
 
-export function Dashboard({ navigate, onNewMeeting }: { navigate: Navigate; onNewMeeting: () => void }) {
+interface Props {
+  navigate: Navigate;
+  onNewMeeting: () => void;
+  onRecord: () => void;
+}
+
+export function Dashboard({ navigate, onNewMeeting, onRecord }: Props) {
+  const { recording } = useRecording();
+  const speech = useSpeech();
+  const transcribing = Boolean(speech.status?.job && speech.status.job.meeting_id !== null);
   const { meetings, todos } = useAppData();
   const [summaries, setSummaries] = useState<Record<number, string | null>>({});
 
@@ -57,9 +68,19 @@ export function Dashboard({ navigate, onNewMeeting }: { navigate: Navigate; onNe
             {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
           </p>
         </div>
-        <button type="button" className="button button-primary" onClick={onNewMeeting}>
-          <Icon name="plus" /> New meeting
-        </button>
+        <div className="header-actions">
+          <button type="button" className="button" onClick={onNewMeeting}>
+            <Icon name="plus" /> New meeting
+          </button>
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={recording !== null || transcribing}
+            onClick={onRecord}
+          >
+            <Icon name="record" /> Record meeting
+          </button>
+        </div>
       </header>
 
       <section className="card stats" aria-label="Overview">
@@ -98,7 +119,7 @@ export function Dashboard({ navigate, onNewMeeting }: { navigate: Navigate; onNe
                   >
                     <span className="recent-top">
                       <span className="row-title">{meeting.title}</span>
-                      <span className="row-date">{formatDate(meeting.meeting_date)}</span>
+                      <span className="row-date">{formatDate(toLocalTimes(meeting).date)}</span>
                     </span>
                     <span className="recent-summary">{summaries[meeting.id] ?? "No summary yet"}</span>
                   </button>

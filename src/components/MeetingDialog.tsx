@@ -1,38 +1,61 @@
 import { useState } from "react";
 import { useAppData } from "../hooks/useAppData";
 import { api } from "../services/api";
-import { blankToNull, toIsoDate } from "../services/format";
+import { blankToNull, toIsoDate, toLocalTimes, toStoredTimes } from "../services/format";
+import type { Meeting } from "../services/types";
 import { FormDialog } from "./FormDialog";
 
 interface Props {
+  /** The meeting to edit; omit to create one. */
+  meeting?: Meeting;
   onClose: () => void;
-  onCreated: (id: number) => void;
+  onSaved: (id: number) => void;
 }
 
-export function MeetingDialog({ onClose, onCreated }: Props) {
+export function MeetingDialog({ meeting, onClose, onSaved }: Props) {
   const { reload, notify } = useAppData();
-  const [title, setTitle] = useState("");
-  const [organizer, setOrganizer] = useState("");
-  const [date, setDate] = useState(() => toIsoDate(new Date()));
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
+  const [times] = useState(() => (meeting ? toLocalTimes(meeting) : null));
+  const [title, setTitle] = useState(meeting?.title ?? "");
+  const [organizer, setOrganizer] = useState(meeting?.organizer ?? "");
+  const [date, setDate] = useState(times ? (times.date ?? "") : toIsoDate(new Date()));
+  const [start, setStart] = useState(times?.start ?? "");
+  const [end, setEnd] = useState(times?.end ?? "");
 
   async function submit() {
     if (!title.trim()) throw new Error("Enter a meeting title.");
-    const id = await api.createMeeting({
+    const unchanged =
+      meeting && date === (times?.date ?? "") && start === (times?.start ?? "") && end === (times?.end ?? "");
+    const { starts_at, ends_at, meeting_date, start_time, end_time } = unchanged
+      ? meeting // keeps seconds and multi-day ends that the form cannot show
+      : toStoredTimes(date, start, end);
+    const input = {
       title: title.trim(),
       organizer: blankToNull(organizer),
-      meeting_date: blankToNull(date),
-      start_time: blankToNull(start),
-      end_time: blankToNull(end),
-    });
+      starts_at,
+      ends_at,
+      meeting_date,
+      start_time,
+      end_time,
+    };
+    let id: number;
+    if (meeting) {
+      id = meeting.id;
+      await api.updateMeeting(id, input);
+    } else {
+      id = await api.createMeeting(input);
+    }
     await reload();
-    notify("Meeting created");
-    onCreated(id);
+    notify(meeting ? "Meeting updated" : "Meeting created");
+    onSaved(id);
   }
 
   return (
-    <FormDialog title="New meeting" submitLabel="Create meeting" onSubmit={submit} onClose={onClose}>
+    <FormDialog
+      title={meeting ? "Edit meeting" : "New meeting"}
+      submitLabel={meeting ? "Save changes" : "Create meeting"}
+      onSubmit={submit}
+      onClose={onClose}
+    >
       <label className="field">
         <span>Title</span>
         <input value={title} onChange={(e) => setTitle(e.target.value)} required autoFocus />

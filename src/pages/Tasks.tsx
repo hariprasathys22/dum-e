@@ -7,8 +7,13 @@ import { TaskDialog } from "../components/TaskDialog";
 import { STATUS_LABELS, TaskItem } from "../components/TaskItem";
 import { useAppData } from "../hooks/useAppData";
 import type { Navigate, TaskFilter } from "../services/route";
+import type { Todo } from "../services/types";
 
-const FILTERS: TaskFilter[] = ["all", "pending", "in_progress", "completed"];
+const FILTERS: TaskFilter[] = ["all", "review", "pending", "in_progress", "completed"];
+const FILTER_LABELS: Record<TaskFilter, string> = { all: "All", review: "Needs review", ...STATUS_LABELS };
+
+const passes = (todo: Todo, filter: TaskFilter) =>
+  filter === "all" || (filter === "review" ? todo.needs_review : todo.status === filter);
 
 export function Tasks({ initialFilter, navigate }: { initialFilter: TaskFilter; navigate: Navigate }) {
   const { meetings, todos } = useAppData();
@@ -21,7 +26,7 @@ export function Tasks({ initialFilter, navigate }: { initialFilter: TaskFilter; 
   const matching = todos.filter((t) =>
     `${t.task} ${t.assigned_to ?? ""} ${titles.get(t.meeting_id) ?? ""}`.toLowerCase().includes(needle),
   );
-  const visible = matching.filter((t) => filter === "all" || t.status === filter);
+  const visible = matching.filter((t) => passes(t, filter));
 
   return (
     <>
@@ -46,10 +51,12 @@ export function Tasks({ initialFilter, navigate }: { initialFilter: TaskFilter; 
           label="Filter by status"
           value={filter}
           onChange={setFilter}
-          options={FILTERS.map((value) => ({
+          options={FILTERS.filter(
+            (value) => value !== "review" || filter === "review" || todos.some((t) => t.needs_review),
+          ).map((value) => ({
             value,
-            label: value === "all" ? "All" : STATUS_LABELS[value],
-            count: value === "all" ? matching.length : matching.filter((t) => t.status === value).length,
+            label: FILTER_LABELS[value],
+            count: matching.filter((t) => passes(t, value)).length,
           }))}
         />
       </div>

@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "./components/EmptyState";
 import { MeetingDialog } from "./components/MeetingDialog";
+import { RecordDialog } from "./components/RecordDialog";
 import { Sidebar } from "./components/Sidebar";
 import { AppDataProvider, useAppData } from "./hooks/useAppData";
+import { RecordingProvider } from "./hooks/useRecording";
+import { SpeechProvider } from "./hooks/useSpeech";
 import { Dashboard } from "./pages/Dashboard";
 import { MeetingDetails } from "./pages/MeetingDetails";
 import { Meetings } from "./pages/Meetings";
@@ -14,6 +17,7 @@ function Shell() {
   const { loading, error, reload } = useAppData();
   const [route, navigate] = useState<Route>({ page: "dashboard" });
   const [creating, setCreating] = useState(false);
+  const [recording, setRecording] = useState(false);
   const main = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -34,7 +38,7 @@ function Shell() {
     const onNewMeeting = () => setCreating(true);
     switch (route.page) {
       case "dashboard":
-        return <Dashboard navigate={navigate} onNewMeeting={onNewMeeting} />;
+        return <Dashboard navigate={navigate} onNewMeeting={onNewMeeting} onRecord={() => setRecording(true)} />;
       case "meetings":
         return <Meetings navigate={navigate} onNewMeeting={onNewMeeting} />;
       case "meeting":
@@ -50,10 +54,19 @@ function Shell() {
       <main ref={main}>
         <div className="page">{page()}</div>
       </main>
+      {recording && (
+        <RecordDialog
+          onClose={() => setRecording(false)}
+          onStarted={(id) => {
+            setRecording(false);
+            navigate({ page: "meeting", id });
+          }}
+        />
+      )}
       {creating && (
         <MeetingDialog
           onClose={() => setCreating(false)}
-          onCreated={(id) => {
+          onSaved={(id) => {
             setCreating(false);
             navigate({ page: "meeting", id });
           }}
@@ -66,7 +79,11 @@ function Shell() {
 export default function App() {
   return (
     <AppDataProvider>
-      <Shell />
+      <RecordingProvider>
+        <SpeechProvider>
+          <Shell />
+        </SpeechProvider>
+      </RecordingProvider>
     </AppDataProvider>
   );
 }

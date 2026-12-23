@@ -1,6 +1,6 @@
 import type { TodoStatus } from "./types";
 
-export type TaskFilter = "all" | TodoStatus;
+export type TaskFilter = "all" | "review" | TodoStatus;
 
 export type Route =
   | { page: "dashboard" }

@@ -1,5 +1,7 @@
 import { useAppData } from "../hooks/useAppData";
 import type { Navigate, Route } from "../services/route";
+import { RecordingPanel } from "./RecordingPanel";
+import { SpeechPanel } from "./SpeechPanel";
 import { Icon, type IconName } from "./Icon";
 
 const items: { page: "dashboard" | "meetings" | "tasks"; label: string; icon: IconName }[] = [
@@ -56,6 +58,10 @@ export function Sidebar({ route, navigate }: { route: Route; navigate: Navigate 
           </button>
         ))}
       </nav>
+      <div className="activity">
+        <SpeechPanel navigate={navigate} />
+        <RecordingPanel navigate={navigate} />
+      </div>
       <p className="sidebar-note">Your meetings are stored on this computer.</p>
     </aside>
   );
